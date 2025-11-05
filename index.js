@@ -1,5 +1,3 @@
-// index.js
-
 const express = require('express');
 const db = require('./db');
 const app = express();
@@ -7,11 +5,6 @@ const PORT = 3000;
 
 app.use(express.json());
 
-// ---------------------------------------------------------------------
-// 1. ROTAS DE CADASTRO/SETUP (Para preencher o banco no início)
-// ---------------------------------------------------------------------
-
-// Cadastrar Categoria (Admin)
 app.post('/categorias', async (req, res) => {
     const { nome } = req.body;
     try {
@@ -22,7 +15,7 @@ app.post('/categorias', async (req, res) => {
     }
 });
 
-// Cadastrar Cidade (Admin)
+
 app.post('/cidades', async (req, res) => {
     const { nome } = req.body;
     try {
@@ -34,14 +27,7 @@ app.post('/cidades', async (req, res) => {
 });
 
 
-// ---------------------------------------------------------------------
-// 2. ROTAS PÚBLICAS E DE CLIENTES
-// ---------------------------------------------------------------------
 
-/**
- * [CLIENTE] 1. Consulta de produtos disponíveis (GET /produtos)
- * Mostra apenas produtos com estoque > 0.
- */
 app.get('/produtos', async (req, res) => {
     try {
         const query = `
@@ -57,9 +43,7 @@ app.get('/produtos', async (req, res) => {
     }
 });
 
-/**
- * [CLIENTE] 2. Cadastro de clientes (POST /clientes)
- */
+
 app.post('/clientes', async (req, res) => {
     const { nome, altura, nascimento, cidade_id } = req.body;
     if (!nome || !nascimento || !cidade_id) {
@@ -75,66 +59,59 @@ app.post('/clientes', async (req, res) => {
     }
 });
 
-/**
- * [CLIENTE] 3. Realização de um pedido (POST /pedidos)
- * Esta é a parte mais complexa e usa TRANSAÇÕES para garantir que estoque e pedido sejam corretos.
- */
+
 app.post('/pedidos', async (req, res) => {
     const { cliente_id, endereco, itens } = req.body;
     
-    // Validação básica
+    
     if (!cliente_id || !endereco || !itens || itens.length === 0) {
         return res.status(400).json({ message: 'Dados incompletos: cliente_id, endereco e itens são obrigatórios.' });
     }
 
-    const connection = await db.getConnection(); // Pega uma conexão para iniciar a Transação
+    const connection = await db.getConnection();
 
     try {
-        await connection.beginTransaction(); // INICIA A TRANSAÇÃO
+        await connection.beginTransaction(); 
 
-        // 1. Cria o Pedido principal
         const pedidoQuery = 'INSERT INTO pedidos (cliente_id, endereco, horario) VALUES (?, ?, NOW())';
         const [pedidoResult] = await connection.query(pedidoQuery, [cliente_id, endereco]);
         const pedido_id = pedidoResult.insertId;
 
-        // 2. Insere os itens no Pedido e atualiza o estoque
         for (const item of itens) {
             const { produto_id, quantidade } = item;
             
-            // 2.1. Verifica o estoque
+   
             const [produto] = await connection.query('SELECT preco, quantidade FROM produtos WHERE id = ?', [produto_id]);
             
             if (produto.length === 0 || produto[0].quantidade < quantidade) {
-                await connection.rollback(); // Desfaz tudo
+                await connection.rollback(); 
                 return res.status(400).json({ message: `Produto ${produto_id} sem estoque suficiente ou inexistente.` });
             }
 
             const preco_unitario = produto[0].preco;
 
-            // 2.2. Insere o item na tabela pedidos_produtos
+
             const itemQuery = 'INSERT INTO pedidos_produtos (pedido_id, produto_id, preco, quantidade) VALUES (?, ?, ?, ?)';
             await connection.query(itemQuery, [pedido_id, produto_id, preco_unitario, quantidade]);
 
-            // 2.3. Atualiza o estoque do produto (diminui a quantidade)
+            
             const estoqueQuery = 'UPDATE produtos SET quantidade = quantidade - ? WHERE id = ?';
             await connection.query(estoqueQuery, [quantidade, produto_id]);
         }
 
-        await connection.commit(); // CONFIRMA A TRANSAÇÃO (tudo deu certo)
+        await connection.commit(); 
         res.status(201).json({ id: pedido_id, message: 'Pedido realizado com sucesso! Estoque atualizado.' });
 
     } catch (error) {
-        await connection.rollback(); // Desfaz tudo em caso de qualquer erro
+        await connection.rollback(); 
         console.error(error);
         res.status(500).json({ message: 'Erro ao realizar pedido. Todas as alterações foram desfeitas.' });
     } finally {
-        connection.release(); // Libera a conexão
+        connection.release(); 
     }
 });
 
-/**
- * [CLIENTE] 4. Consulta de pedidos de um cliente (GET /clientes/:cliente_id/pedidos)
- */
+
 app.get('/clientes/:cliente_id/pedidos', async (req, res) => {
     const { cliente_id } = req.params;
     try {
@@ -155,7 +132,7 @@ app.get('/clientes/:cliente_id/pedidos', async (req, res) => {
             return res.status(404).json({ message: 'Nenhum pedido encontrado para este cliente.' });
         }
         
-        // Agrupa os itens por pedido para uma resposta mais limpa
+        
         const pedidosAgrupados = rows.reduce((acc, row) => {
             if (!acc[row.pedido_id]) {
                 acc[row.pedido_id] = {
@@ -181,14 +158,6 @@ app.get('/clientes/:cliente_id/pedidos', async (req, res) => {
     }
 });
 
-
-// ---------------------------------------------------------------------
-// 3. ROTAS DE ADMINISTRAÇÃO (GERENCIAMENTO DE PRODUTOS)
-// ---------------------------------------------------------------------
-
-/**
- * [ADMIN] 5.1. Criação de produtos (POST /admin/produtos)
- */
 app.post('/admin/produtos', async (req, res) => {
     const { nome, preco, quantidade, categoria_id } = req.body;
     if (!nome || !preco || !quantidade || !categoria_id) {
@@ -204,14 +173,12 @@ app.post('/admin/produtos', async (req, res) => {
     }
 });
 
-/**
- * [ADMIN] 5.2. Atualização de produtos (PUT /admin/produtos/:id)
- */
+
 app.put('/admin/produtos/:id', async (req, res) => {
     const { id } = req.params;
     const { nome, preco, quantidade, categoria_id } = req.body;
     
-    // Permite atualizar apenas os campos que vieram
+   
     const fields = [];
     const values = [];
 
@@ -238,9 +205,7 @@ app.put('/admin/produtos/:id', async (req, res) => {
     }
 });
 
-/**
- * [ADMIN] 5.3. Exclusão de produtos (DELETE /admin/produtos/:id)
- */
+
 app.delete('/admin/produtos/:id', async (req, res) => {
     const { id } = req.params;
     try {
@@ -257,10 +222,7 @@ app.delete('/admin/produtos/:id', async (req, res) => {
 });
 
 
-// ---------------------------------------------------------------------
-// INÍCIO DO SERVIDOR
-// ---------------------------------------------------------------------
 app.listen(PORT, () => {
-    console.log(`🚀 Servidor rodando na porta ${PORT}`);
+    console.log(` Servidor rodando na porta ${PORT}`);
     console.log(`Acesse: http://localhost:${PORT}`);
 });
